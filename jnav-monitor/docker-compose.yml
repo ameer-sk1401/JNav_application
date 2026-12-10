@@ -1,0 +1,25 @@
+# Two containers, wired like the field: the simulator plays the receivers and the caster,
+# the monitor plays the data collector. Start with:  docker compose up --build
+services:
+  simulator:
+    build: .
+    command: ["simulator"]
+    environment:
+      SITE_LAT: "39.0465"
+      SITE_LON: "-84.5394"
+      ONLINE: "true"              # fetch live GPS orbits from CelesTrak; falls back to nominal if offline
+    ports:
+      - "8081:8081"               # simulator control API
+      - "5017:5017"               # rover receiver data port (optional, for your own tools)
+      - "2101:2101"               # NTRIP caster (optional, for your own NTRIP client)
+
+  monitor:
+    build: .
+    command: ["monitor"]
+    depends_on: [simulator]
+    environment:
+      RECEIVER_HOST: simulator
+      CASTER_HOST: simulator
+      SIM_API_URL: http://simulator:8081
+    ports:
+      - "8080:8080"               # dashboard

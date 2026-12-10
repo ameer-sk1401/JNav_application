@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Optional Maven build (handy for importing into IntelliJ / Eclipse). The project has no
+  dependencies; ./build.sh is the primary, tested build and needs only a JDK 21.
+  mvn package  ->  target/jnav-monitor.jar
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.jnav</groupId>
+  <artifactId>jnav-monitor</artifactId>
+  <version>1.0.0</version>
+  <packaging>jar</packaging>
+  <name>JNav Monitor</name>
+
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <build>
+    <finalName>jnav-monitor</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>com.jnav.App</mainClass>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+      <!-- tests are a dependency-free runner: mvn exec:java -Dexec.mainClass=com.jnav.AllTests -Dexec.classpathScope=test -->
+    </plugins>
+  </build>
+</project>

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JNav Monitor</title>
+<style>
+  :root { --ink:#1d2430; --muted:#5d6878; --line:#dde3ea; --bg:#f5f7fa; --card:#fff;
+          --fixed:#1e8e3e; --float:#d9a400; --dgps:#e8710a; --single:#d93025; --nofix:#7a1010; --accent:#1f4e79; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:var(--accent); color:#fff; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .sub { opacity:.8; font-size:12px; }
+  .links { display:flex; gap:8px; align-items:center; margin-left:auto; flex-wrap:wrap; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:rgba(255,255,255,.14); font-size:12px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#999; }
+  .ok { background:#4cd964; } .bad { background:#ff5f57; } .warn { background:#ffbd2e; }
+  header a { color:#fff; font-size:12px; }
+  main { display:grid; grid-template-columns: 340px 1fr 340px; gap:14px; padding:14px 20px; }
+  @media (max-width: 1150px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 10px; }
+  .fix { font-size:26px; font-weight:700; color:#fff; border-radius:8px; padding:14px; text-align:center; background:#888; }
+  .fix small { display:block; font-size:12px; font-weight:500; opacity:.9; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .stat .k { color:var(--muted); font-size:11px; text-transform:uppercase; }
+  .stat .v { font-size:17px; font-weight:600; font-variant-numeric: tabular-nums; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12px; }
+  canvas { width:100%; display:block; border-radius:8px; background:#fbfcfd; border:1px solid var(--line); }
+  .alerts .a { border-left:4px solid #999; padding:6px 10px; margin-bottom:6px; background:#fafbfc; border-radius:4px; }
+  .a.CRITICAL { border-color:var(--single); } .a.WARNING { border-color:var(--dgps); } .a.INFO { border-color:var(--float); }
+  .a .r { font-size:11px; font-weight:700; color:var(--muted); }
+  .log { max-height:260px; overflow:auto; }
+  .log div { padding:3px 0; border-bottom:1px dashed var(--line); font-size:12px; }
+  .scen button { display:block; width:100%; text-align:left; margin-bottom:6px; padding:8px 10px; border:1px solid var(--line);
+                 background:#fff; border-radius:8px; cursor:pointer; font:inherit; }
+  .scen button.on { border-color:var(--accent); background:#eaf1f8; font-weight:600; }
+  .scen button small { display:block; color:var(--muted); font-weight:400; font-size:11px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .legend span { display:inline-flex; align-items:center; gap:4px; margin-right:10px; font-size:11px; color:var(--muted); }
+  .legend i { width:10px; height:10px; border-radius:50%; display:inline-block; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>JNav Monitor</h1>
+    <div class="sub">GNSS receiver &amp; RTK integrity monitor</div>
+  </div>
+  <span class="pill"><span id="dRx" class="dot"></span>Receiver <span id="rxEp" class="mono"></span></span>
+  <span class="pill"><span id="dNt" class="dot"></span>NTRIP <span id="ntSt" class="mono"></span></span>
+  <div class="links">
+    <a href="/api/export.csv">Export CSV</a>
+    <a href="/api/export.kml">Export KML</a>
+    <a href="/api/alerts" target="_blank">Alert history (JSON)</a>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>Solution</h2>
+      <div id="fix" class="fix">WAITING<small>no data yet</small></div>
+      <div class="grid2">
+        <div class="stat"><div class="k">Satellites used / in view</div><div class="v" id="sats">–</div></div>
+        <div class="stat"><div class="k">PDOP / HDOP</div><div class="v" id="dop">–</div></div>
+        <div class="stat"><div class="k">Correction age</div><div class="v" id="age">–</div></div>
+        <div class="stat"><div class="k">Speed</div><div class="v" id="spd">–</div></div>
+        <div class="stat"><div class="k">RTK fixed this session</div><div class="v" id="pct">–</div></div>
+        <div class="stat"><div class="k">Epochs</div><div class="v" id="ep">–</div></div>
+      </div>
+      <div class="stat" style="margin-top:8px"><div class="k">Position (WGS84)</div><div class="v mono" id="pos">–</div></div>
+      <div class="stat" style="margin-top:8px"><div class="k">Base station (RTCM 1005)</div><div class="mono" id="base">–</div></div>
+      <div class="stat" style="margin-top:8px"><div class="k">Link counters</div><div class="mono" id="links">–</div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Rover track relative to the base (metres)</h2>
+      <canvas id="track" width="760" height="420"></canvas>
+      <div class="legend" style="margin-top:6px">
+        <span><i style="background:var(--fixed)"></i>RTK fixed</span><span><i style="background:var(--float)"></i>Float</span>
+        <span><i style="background:var(--dgps)"></i>DGPS</span><span><i style="background:var(--single)"></i>Standalone</span>
+        <span><i style="background:#1f4e79"></i>Base</span>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>Active alerts</h2>
+      <div id="alerts" class="alerts"><div class="muted">None</div></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>Alert log</h2>
+      <div id="log" class="log"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Sky plot</h2>
+      <canvas id="sky" width="400" height="400"></canvas>
+      <div class="legend" style="margin-top:6px"><span><i style="background:var(--fixed)"></i>Used</span><span><i style="border:2px solid #888"></i>Tracked, not used</span><span><i style="background:#ccc"></i>Blocked</span></div>
+    </div>
+    <div class="card scen" style="margin-top:14px">
+      <h2>Field scenario (simulator)</h2>
+      <div id="scen" class="muted">Loading…</div>
+      <div id="sky-src" class="muted" style="margin-top:6px"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = {4:'#1e8e3e',5:'#d9a400',2:'#e8710a',1:'#d93025',0:'#7a1010'};
+const NAMES  = {4:'RTK FIXED',5:'RTK FLOAT',2:'DGPS',1:'STANDALONE',0:'NO FIX'};
+const HINT   = {4:'centimetre accuracy',5:'decimetre accuracy, converging',2:'sub-metre accuracy',1:'metre-level accuracy',0:'no position'};
+const fmt = (v, d=1) => v === null || v === undefined ? '–' : Number(v).toFixed(d);
+
+function render(s) {
+  const rx = s.receiver, nt = s.ntrip, e = s.epoch;
+  $('dRx').className = 'dot ' + (rx.connected ? 'ok' : 'bad');
+  $('rxEp').textContent = rx.endpoint;
+  $('dNt').className = 'dot ' + (nt.status === 'STREAMING' ? (nt.secondsSinceData > 5 ? 'warn' : 'ok') : 'bad');
+  $('ntSt').textContent = nt.status;
+  if (e) {
+    const fix = $('fix');
+    fix.style.background = COLORS[e.quality] || '#888';
+    fix.innerHTML = (NAMES[e.quality] || e.fix) + '<small>' + (HINT[e.quality] || '') + ' · ' + e.utc + ' UTC</small>';
+    const inView = (s.satellites || []).length;
+    $('sats').textContent = e.satsUsed + ' / ' + inView;
+    $('dop').textContent = fmt(e.pdop) + ' / ' + fmt(e.hdop);
+    $('age').textContent = e.correctionAge == null ? 'none' : fmt(e.correctionAge) + ' s';
+    $('spd').textContent = fmt(e.speedMps, 2) + ' m/s';
+    $('pos').textContent = fmt(e.lat, 8) + ', ' + fmt(e.lon, 8) + '  h ' + fmt(e.h, 3) + ' m';
+  }
+  $('pct').textContent = fmt(s.session.rtkFixedPercent) + ' %';
+  $('ep').textContent = s.session.epochs;
+  $('base').textContent = nt.base ? ('station ' + nt.base.stationId + '  ' + fmt(nt.base.lat, 8) + ', ' + fmt(nt.base.lon, 8) + '  h ' + fmt(nt.base.h, 3)) : 'no 1005 received yet';
+  $('links').textContent = 'NMEA ' + rx.sentences + ' (bad ' + rx.checksumErrors + ') · RTCM ' + nt.bytes + ' B, ' + nt.messages + ' msgs (CRC err ' + nt.crcErrors + ') · forwarded ' + rx.rtcmBytesForwarded + ' B';
+  const al = s.alerts || [];
+  $('alerts').innerHTML = al.length ? al.map(a => `<div class="a ${a.severity}"><div class="r">${a.severity} · ${a.rule}</div>${a.message}</div>`).join('') : '<div class="muted">None. All checks passing.</div>';
+  drawTrack(s.track || []);
+  drawSky(s.satellites || []);
+}
+
+function drawTrack(pts) {
+  const c = $('track'), g = c.getContext('2d'), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  let maxE = 20, maxN = 20, minE = -20, minN = -20;
+  for (const p of pts) { maxE = Math.max(maxE, p.e); minE = Math.min(minE, p.e); maxN = Math.max(maxN, p.n); minN = Math.min(minN, p.n); }
+  const pad = 30, span = Math.max(maxE - minE, maxN - minN) * 1.1;
+  const sx = (W - 2 * pad) / span, sy = (H - 2 * pad) / span, s = Math.min(sx, sy);
+  const cx = W / 2 - ((maxE + minE) / 2) * s, cy = H / 2 + ((maxN + minN) / 2) * s;
+  const X = e => cx + e * s, Y = n => cy - n * s;
+  // grid every "nice" step
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(v => v * s > 45) || 1000;
+  g.strokeStyle = '#eef1f4'; g.lineWidth = 1; g.fillStyle = '#9aa4b1'; g.font = '11px system-ui';
+  for (let e = Math.ceil((minE - span) / step) * step; X(e) < W; e += step) { if (X(e) < 0) continue; g.beginPath(); g.moveTo(X(e), 0); g.lineTo(X(e), H); g.stroke(); }
+  for (let n = Math.ceil((minN - span) / step) * step; Y(n) > 0; n += step) { if (Y(n) > H) continue; g.beginPath(); g.moveTo(0, Y(n)); g.lineTo(W, Y(n)); g.stroke(); }
+  g.fillText('grid ' + step + ' m   N ↑', 10, H - 10);
+  // base at origin
+  g.fillStyle = '#1f4e79'; g.beginPath(); g.moveTo(X(0), Y(0) - 8); g.lineTo(X(0) + 7, Y(0) + 6); g.lineTo(X(0) - 7, Y(0) + 6); g.closePath(); g.fill();
+  g.fillText('BASE', X(0) + 9, Y(0) + 4);
+  pts.forEach((p, i) => {
+    g.fillStyle = COLORS[p.q] || '#888';
+    g.globalAlpha = 0.25 + 0.75 * (i / pts.length);
+    g.beginPath(); g.arc(X(p.e), Y(p.n), i === pts.length - 1 ? 6 : 2.5, 0, 2 * Math.PI); g.fill();
+  });
+  g.globalAlpha = 1;
+}
+
+function drawSky(sats) {
+  const c = $('sky'), g = c.getContext('2d'), W = c.width, R = W / 2 - 24, cx = W / 2, cy = W / 2;
+  g.clearRect(0, 0, W, W);
+  g.strokeStyle = '#dde3ea'; g.fillStyle = '#9aa4b1'; g.font = '11px system-ui';
+  for (const el of [0, 30, 60]) { g.beginPath(); g.arc(cx, cy, R * (90 - el) / 90, 0, 2 * Math.PI); g.stroke(); }
+  g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+  g.fillText('N', cx - 4, cy - R - 6); g.fillText('E', cx + R + 6, cy + 4); g.fillText('S', cx - 4, cy + R + 16); g.fillText('W', cx - R - 16, cy + 4);
+  for (const s of sats) {
+    const r = R * (90 - s.el) / 90, a = s.az * Math.PI / 180, x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
+    g.beginPath(); g.arc(x, y, 11, 0, 2 * Math.PI);
+    if (s.snr === 0) { g.fillStyle = '#ccc'; g.fill(); }
+    else if (s.used) { g.fillStyle = '#1e8e3e'; g.fill(); }
+    else { g.strokeStyle = '#888'; g.lineWidth = 2; g.stroke(); g.lineWidth = 1; g.strokeStyle = '#dde3ea'; }
+    g.fillStyle = s.used ? '#fff' : '#333'; g.font = 'bold 10px system-ui';
+    g.fillText(String(s.prn).padStart(2, '0'), x - 6, y + 4);
+    g.font = '11px system-ui';
+  }
+}
+
+const log = [];
+function addLog(a) {
+  const t = new Date(a.active ? a.raisedAt : a.clearedAt).toLocaleTimeString();
+  log.unshift(`<div><b>${t}</b> ${a.active ? '⚠ ' + a.severity : '✓ cleared'} · ${a.rule} — ${a.message}</div>`);
+  if (log.length > 150) log.pop();
+  $('log').innerHTML = log.join('');
+}
+
+let current = null;
+async function loadScenarios() {
+  try {
+    const st = await (await fetch('/api/sim/state')).json();
+    if (!st.scenarios) throw new Error(st.error || 'no simulator');
+    current = st.scenario;
+    $('scen').innerHTML = st.scenarios.map(x => `<button class="${x.name === current ? 'on' : ''}" onclick="setScenario('${x.name}')">${x.name.replaceAll('_', ' ')}<small>${x.description}</small></button>`).join('');
+    $('sky-src').textContent = 'Satellites: ' + st.constellation;
+  } catch (err) {
+    $('scen').textContent = 'Simulator not reachable (fine when connected to a real receiver).';
+  }
+}
+async function setScenario(name) {
+  await fetch('/api/sim/scenario?name=' + name, { method: 'POST' });
+  loadScenarios();
+}
+
+const es = new EventSource('/api/stream');
+es.addEventListener('status', ev => render(JSON.parse(ev.data)));
+es.addEventListener('alert', ev => addLog(JSON.parse(ev.data)));
+fetch('/api/alerts').then(r => r.json()).then(list => list.forEach(addLog));
+loadScenarios();
+setInterval(loadScenarios, 5000);
+</script>
+</body>
+</html>
